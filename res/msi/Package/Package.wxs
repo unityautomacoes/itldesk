@@ -8,7 +8,7 @@
 
 		<SummaryInformation Keywords="Installer" Description="$(var.Description)" Codepage="!(loc.SummaryCodepage)" />
 
-		<!--<PropertyRef Id="UpgradesFile" />-->
+		<PropertyRef Id="UpgradesFile" />
 
 		<PropertyRef Id="AddRemovePropertiesFile" />
 

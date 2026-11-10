@@ -1631,7 +1631,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
     if get_windows_installer_state(&installed_subkey)? == Some(true) {
         bail!("Cannot install the EXE package over an existing MSI installation");
     }
-    let uninstall_str = get_uninstall(false, false)?;
+    let uninstall_str = format!("{}\n{}", get_uninstall(false, false)?, get_legacy_uninstall());
     let mut path = path.trim_end_matches('\\').to_owned();
     let (subkey, _path, start_menu, exe) = get_default_install_info();
     let mut exe = exe;
@@ -1835,6 +1835,105 @@ pub fn run_after_install() -> ResultType<()> {
 
 pub fn run_before_uninstall() -> ResultType<()> {
     run_cmds(get_before_uninstall(true)?, true, "before_install")
+}
+
+// UnityDesk: up to 1.5.2 the app was named ITLDesk. Installing removes that install; its
+// configuration (ID, password) is copied by hbb_common::config on first run.
+const LEGACY_APP_NAME: &str = "ITLDesk";
+
+fn get_legacy_uninstall() -> String {
+    let name = LEGACY_APP_NAME;
+    let subkey = get_subkey(name, false);
+    let state = get_windows_installer_state(&subkey).ok().flatten();
+    let mut path = get_reg_of(&subkey, "InstallLocation");
+    if path.is_empty() {
+        let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".to_owned());
+        path = format!("{pf}\\{name}");
+    }
+    let path = path.trim_end_matches('\\').to_owned();
+    if state.is_none() && !std::path::Path::new(&path).exists() {
+        return String::new();
+    }
+    let msi = state
+        .filter(|s| *s)
+        .and_then(|s| get_msi_product_code(&subkey, Some(s)).ok().flatten())
+        .map(|code| format!("MsiExec.exe /X {code} /qn /norestart REBOOT=ReallySuppress"))
+        .unwrap_or_default();
+    let ext = name.to_lowercase();
+    let start_menu = format!("%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs\\{name}");
+    let desktop = format!("%PUBLIC%\\Desktop\\{name}.lnk");
+    let tray = format!(
+        "%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{name} Tray.lnk"
+    );
+    format!(
+        "
+    {msi}
+    sc stop {name}
+    sc delete {name}
+    taskkill /F /IM {name}.exe
+    netsh advfirewall firewall delete rule name=\"{name} Service\"
+    reg delete HKEY_CLASSES_ROOT\\.{ext} /f
+    reg delete HKEY_CLASSES_ROOT\\{ext} /f
+    reg delete {subkey} /f
+    if exist \"{path}\" rd /s /q \"{path}\"
+    if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
+    if exist \"{desktop}\" del /f /q \"{desktop}\"
+    if exist \"{tray}\" del /f /q \"{tray}\"
+    "
+    )
+}
+
+/// Run by the service: removes an ITLDesk installed by the EXE installer, which an MSI
+/// install of this app does not see (the MSI upgrade table only removes the old MSI).
+pub fn remove_legacy_exe_install() {
+    let name = LEGACY_APP_NAME;
+    let subkey = get_subkey(name, false);
+    if get_windows_installer_state(&subkey).ok().flatten() != Some(false) {
+        return;
+    }
+    log::info!("Removing the legacy {name} installation");
+    let path = get_reg_of(&subkey, "InstallLocation");
+    let run = |args: &[&str]| {
+        if let Err(err) = std::process::Command::new(args[0])
+            .args(&args[1..])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+        {
+            log::warn!("Failed to run {:?}: {err}", args);
+        }
+    };
+    let exe = format!("{name}.exe");
+    let rule = format!("name={name} Service");
+    let ext = name.to_lowercase();
+    let ext_key = format!("HKEY_CLASSES_ROOT\\.{ext}");
+    let class_key = format!("HKEY_CLASSES_ROOT\\{ext}");
+    run(&["sc", "stop", name]);
+    run(&["sc", "delete", name]);
+    run(&["taskkill", "/F", "/IM", exe.as_str()]);
+    run(&["netsh", "advfirewall", "firewall", "delete", "rule", rule.as_str()]);
+    run(&["reg", "delete", ext_key.as_str(), "/f"]);
+    run(&["reg", "delete", class_key.as_str(), "/f"]);
+    let program_data = std::env::var("ProgramData").unwrap_or_default();
+    let public = std::env::var("PUBLIC").unwrap_or_default();
+    let start_menu = format!("{program_data}\\Microsoft\\Windows\\Start Menu\\Programs");
+    for dir in [path.trim_end_matches('\\').to_owned(), format!("{start_menu}\\{name}")] {
+        if !dir.is_empty() && std::path::Path::new(&dir).exists() {
+            if let Err(err) = std::fs::remove_dir_all(&dir) {
+                log::warn!("Failed to remove {dir}: {err}");
+            }
+        }
+    }
+    for file in [
+        format!("{public}\\Desktop\\{name}.lnk"),
+        format!("{start_menu}\\Startup\\{name} Tray.lnk"),
+    ] {
+        if std::path::Path::new(&file).exists() {
+            if let Err(err) = std::fs::remove_file(&file) {
+                log::warn!("Failed to remove {file}: {err}");
+            }
+        }
+    }
+    run(&["reg", "delete", subkey.as_str(), "/f"]);
 }
 
 fn get_before_uninstall(kill_self: bool) -> ResultType<String> {

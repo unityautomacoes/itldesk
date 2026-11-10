@@ -380,6 +380,8 @@ pub fn core_main() -> Option<CoreMainAction> {
             return None;
         } else if args[0] == "--service" {
             log::info!("start --service");
+            #[cfg(windows)]
+            std::thread::spawn(crate::platform::windows::remove_legacy_exe_install);
             crate::start_os_service();
             return None;
         } else if args[0] == "--server" {

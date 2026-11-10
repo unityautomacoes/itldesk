@@ -68,7 +68,7 @@ lazy_static::lazy_static! {
     static ref ONLINE: Mutex<HashMap<String, i64>> = Default::default();
     pub static ref PROD_RENDEZVOUS_SERVER: RwLock<String> = RwLock::new("".to_owned());
     pub static ref EXE_RENDEZVOUS_SERVER: RwLock<String> = Default::default();
-    pub static ref APP_NAME: RwLock<String> = RwLock::new("ITLDesk".to_owned());
+    pub static ref APP_NAME: RwLock<String> = RwLock::new("UnityDesk".to_owned());
     static ref KEY_PAIR: Mutex<Option<KeyPair>> = Default::default();
     static ref USER_DEFAULT_CONFIG: RwLock<(UserDefaultConfig, Instant)> = RwLock::new((UserDefaultConfig::load(), Instant::now()));
     pub static ref NEW_STORED_PEER_CONFIG: Mutex<HashSet<String>> = Default::default();
@@ -726,10 +726,66 @@ pub fn store_path<T: serde::Serialize>(path: PathBuf, cfg: T) -> crate::ResultTy
     }
 }
 
+// UnityDesk: up to 1.5.2 the app was named ITLDesk, so its configuration (ID, key pair,
+// password, peers) lives under that name. Copied once, while the new one does not exist yet.
+#[cfg(windows)]
+fn migrate_legacy_config() {
+    const LEGACY_APP_NAME: &str = "ITLDesk";
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let app_name = APP_NAME.read().unwrap().clone();
+        if app_name == LEGACY_APP_NAME {
+            return;
+        }
+        let new_dir = Config::path("");
+        let Some(old_dir) = directories_next::ProjectDirs::from("", "", LEGACY_APP_NAME)
+            .map(|p| patch(p.config_dir().to_path_buf()))
+        else {
+            return;
+        };
+        if !old_dir.is_dir() || new_dir.join(format!("{app_name}.toml")).exists() {
+            return;
+        }
+        let copy_dir = |from: &Path, to: &Path, rename: bool| -> std::io::Result<Vec<PathBuf>> {
+            fs::create_dir_all(to)?;
+            let mut subdirs = Vec::new();
+            for entry in fs::read_dir(from)? {
+                let entry = entry?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let renamed = name
+                    .strip_prefix(LEGACY_APP_NAME)
+                    .filter(|_| rename)
+                    .map(|rest| format!("{app_name}{rest}"));
+                let target_name = renamed.unwrap_or(name);
+                if entry.file_type()?.is_dir() {
+                    subdirs.push(entry.path());
+                } else {
+                    fs::copy(entry.path(), to.join(target_name))?;
+                }
+            }
+            Ok(subdirs)
+        };
+        let result = copy_dir(&old_dir, &new_dir, true).and_then(|subdirs| {
+            for dir in subdirs {
+                if let Some(name) = dir.file_name() {
+                    copy_dir(&dir, &new_dir.join(name), false)?;
+                }
+            }
+            Ok(())
+        });
+        match result {
+            Ok(()) => log::info!("Copied the {LEGACY_APP_NAME} configuration from {old_dir:?}"),
+            Err(err) => log::error!("Failed to copy the {LEGACY_APP_NAME} configuration: {err}"),
+        }
+    });
+}
+
 impl Config {
     fn load_<T: serde::Serialize + serde::de::DeserializeOwned + Default + std::fmt::Debug>(
         suffix: &str,
     ) -> T {
+        #[cfg(windows)]
+        migrate_legacy_config();
         let file = Self::file_(suffix);
         let cfg = load_path(file);
         if suffix.is_empty() {

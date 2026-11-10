@@ -291,6 +291,10 @@ def gen_upgrade_info():
             f'{indent}<Upgrade Id="{upgrade_id}">\n',
             f'{indent}{g_indent_unit}<UpgradeVersion Property="OLD_VERSION_FOUND" Minimum="{major}.0.0" Maximum="{major}.99.99" IncludeMinimum="yes" IncludeMaximum="yes" OnlyDetect="no" IgnoreRemoveFailure="yes" MigrateFeatures="yes" />\n',
             f"{indent}</Upgrade>\n",
+            # UnityDesk: remove the MSI of the previous name (ITLDesk, up to 1.5.2)
+            f'{indent}<Upgrade Id="{uuid.uuid5(uuid.NAMESPACE_OID, "ITLDesk.exe")}">\n',
+            f'{indent}{g_indent_unit}<UpgradeVersion Property="LEGACY_ITLDESK_FOUND" Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" IgnoreRemoveFailure="yes" />\n',
+            f"{indent}</Upgrade>\n",
         ]
 
         for i, line in enumerate(to_insert_lines):
