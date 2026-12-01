@@ -62,6 +62,16 @@ class _AddressBookState extends State<AddressBook> {
                   err: gFFI.abModel.currentAbPushError,
                   retry: null, // remove retry
                   close: () => gFFI.abModel.currentAbPushError.value = ''),
+              // Outside the tags panel, so it stays visible when the panel is hidden
+              if (gFFI.abModel.current.canWrite())
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ElevatedButton.icon(
+                    onPressed: addIdToCurrentAb,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text(translate("Add ID")),
+                  ),
+                ).marginOnly(bottom: 8.0),
               Expanded(
                 child: Obx(() => stateGlobal.isPortrait.isTrue
                     ? _buildAddressBookPortrait()
