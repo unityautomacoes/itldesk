@@ -20,19 +20,20 @@ use artifact::{validate_artifact, validate_artifact_file_name, ArtifactUrlPolicy
 #[cfg(target_os = "macos")]
 pub(crate) use offline::{verify_offline_update_metadata, OfflineUpdateMetadataRequirements};
 
-const UPDATE_METADATA_SIGNATURE_CONTEXT: &[u8] = b"RustDesk update metadata v1\n";
-const UPDATE_APP: &str = "rustdesk";
-pub(crate) const PUBLIC_UPDATE_PACKAGE_ID: &str = "rustdesk";
+const UPDATE_METADATA_SIGNATURE_CONTEXT: &[u8] = b"UnityDesk update metadata v1\n";
+const UPDATE_APP: &str = "unitydesk";
+pub(crate) const PUBLIC_UPDATE_PACKAGE_ID: &str = "unitydesk";
 const METADATA_SCHEMA_VERSION: u32 = 1;
 const SIGNATURE_SCHEMA_VERSION: u32 = 1;
 const SIGNATURE_ALGORITHM: &str = "ed25519";
 
+// The private key lives only on the UnityDesk server (/opt/itldesk/update-signing).
 const TRUSTED_UPDATE_KEYS: &[TrustedUpdateKey] = &[TrustedUpdateKey {
-    key_id: "2026-ed25519-main",
+    key_id: "2026-unitydesk-main",
     algorithm: SIGNATURE_ALGORITHM,
     public_key: [
-        52, 214, 32, 65, 191, 134, 137, 75, 157, 74, 67, 221, 150, 161, 118, 215, 218, 35, 236,
-        156, 127, 120, 133, 156, 197, 141, 37, 22, 47, 106, 181, 177,
+        199, 147, 128, 211, 144, 115, 51, 118, 11, 24, 171, 197, 180, 218, 19, 87, 15, 5, 190,
+        190, 168, 221, 78, 203, 67, 208, 50, 215, 15, 113, 7, 199,
     ],
 }];
 
