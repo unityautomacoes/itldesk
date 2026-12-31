@@ -53,6 +53,25 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # flutter-action needs unzip, which the runner image may not have.
+      # The tar that comes with Windows also extracts zip files.
+      - name: Provide unzip
+        shell: bash
+        run: |
+          if ! command -v unzip; then
+            mkdir -p "$RUNNER_TEMP/unzip-shim"
+            cat > "$RUNNER_TEMP/unzip-shim/unzip" <<'EOS'
+          #!/bin/bash
+          # Only supports: unzip -q -o <archive> -d <dir>
+          set -e
+          [ "$#" -eq 5 ] && [ "$1 $2 $4" = "-q -o -d" ] || { echo "unzip shim: unsupported arguments: $*" >&2; exit 1; }
+          mkdir -p "$5"
+          /c/Windows/System32/tar.exe -xf "$3" -C "$5"
+          EOS
+            chmod +x "$RUNNER_TEMP/unzip-shim/unzip"
+            echo "$RUNNER_TEMP/unzip-shim" >> "$GITHUB_PATH"
+          fi
+
       - name: Install flutter
         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
         with:
