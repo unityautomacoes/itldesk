@@ -12,7 +12,7 @@ env:
   FLUTTER_VERSION: "3.24.5"
   VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
-  VERSION: "1.6.2"
+  VERSION: "1.6.3"
 
 jobs:
   generate-bridge:
@@ -230,6 +230,7 @@ jobs:
           cargo build --locked --lib --features hwcodec,flutter,unix-file-copy-paste --release
           sed -i "s/ffi.NativeFunction<ffi.Bool Function(DartPort/ffi.NativeFunction<ffi.Uint8 Function(DartPort/g" flutter/lib/generated_bridge.dart
           cd flutter
+          flutter test test/ab_backup_test.dart
           flutter build linux --release
           cd ..
           mkdir -p output

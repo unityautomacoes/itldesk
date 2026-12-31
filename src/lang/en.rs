@@ -292,5 +292,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("api_server_empty_tip", "With API Server empty, your custom server defaults to HTTP. Contact your administrator to enable HTTPS."),
         ("android-logs-folder-tip", "Choose Android → media to store log files."),
         ("install-directory-not-empty-tip", "The selected folder is not empty. Installation may delete existing data. Consider choosing a different folder."),
+        ("ab_tag_sep_tip", "Separated by comma or period"),
+        ("ab-backup-saved-{}-tip", "Backup saved with {} device(s). Saved passwords are not included."),
+        ("ab-backup-failed-tip", "The backup could not be completed."),
+        ("ab-backup-invalid-tip", "This file is not an address book backup."),
+        ("ab-backup-pull-failed-tip", "could not load the address book from the server."),
+        ("ab-restore-added-{}-tip", "Devices added: {}"),
+        ("ab-restore-kept-{}-tip", "Already existed and kept as they are: {}"),
+        ("ab-restore-skipped-{}-tip", "Address books skipped (not found or read-only): {}"),
     ].iter().cloned().collect();
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/ab_backup.dart';
 import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -37,6 +38,13 @@ const kUntagged = "Untagged";
 enum ForcePullAb {
   listAndCurrent,
   current,
+}
+
+class AbRestoreResult {
+  int added = 0;
+  int kept = 0; // already in the address book, left untouched
+  final skippedBooks = <String>[]; // not found here or read-only
+  final errors = <String>[];
 }
 
 class AbModel {
@@ -531,6 +539,89 @@ class AbModel {
     await pullNonLegacyAfterChange();
     _saveCache();
     return ret;
+  }
+
+// #endregion
+
+// #region backup
+  // A failed pull leaves the list empty, which must not be taken for "no devices".
+  Future<void> _pullForBackup(BaseAb ab) async {
+    for (var i = 0; i < 100 && ab.abPulling; i++) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+    await ab.pullAb();
+    // An empty legacy address book is pulled fine but not marked as initialized
+    if (!ab.initialized && !(ab.isLegacy() && ab.pullError.isEmpty)) {
+      throw '${translatedName(ab.name())}: ${translate('ab-backup-pull-failed-tip')}';
+    }
+  }
+
+  Future<List<AbBackupBook>> collectBackup() async {
+    final books = <AbBackupBook>[];
+    for (final ab in addressbooks.values.toList()) {
+      await _pullForBackup(ab);
+      books.add(AbBackupBook(
+        name: ab.name(),
+        personal: ab.isPersonal(),
+        tags: {for (final t in ab.tags) t: ab.tagColors[t]},
+        peers: ab.peers.map((e) => e.toJson()).toList(),
+      ));
+    }
+    return books;
+  }
+
+  // Only adds what is missing, existing devices and tags are never changed.
+  Future<AbRestoreResult> restoreBackup(List<AbBackupBook> books) async {
+    final res = AbRestoreResult();
+    for (final book in books) {
+      final ab = addressbooks.values.firstWhereOrNull((e) => book.personal
+          ? e.isPersonal()
+          : !e.isPersonal() && e.name() == book.name);
+      if (ab == null || !ab.canWrite()) {
+        res.skippedBooks.add(translatedName(book.name));
+        continue;
+      }
+      try {
+        await _pullForBackup(ab);
+        final missing = book.missingFrom(
+            peerIds: ab.peers.map((e) => e.id), tagNames: ab.tags);
+        missing.tags.remove(kUntagged);
+        res.kept += book.peers.length - missing.peers.length;
+        if (missing.tags.isNotEmpty) {
+          final colors = <String, int>{};
+          missing.tags.forEach((k, v) {
+            if (v != null) colors[k] = v;
+          });
+          ab.tagColors.addAll(colors);
+          final names = missing.tags.keys.toList();
+          if (!await ab.addTags(names, colors)) {
+            throw '${translatedName(ab.name())}: ${translate('ab-backup-failed-tip')}';
+          }
+          // addPeersTo drops the tags that the address book does not have
+          ab.tags.addAll(names.where((e) => !ab.tagContainBy(e)).toList());
+        }
+        if (missing.peers.isEmpty) {
+          await pullNonLegacyAfterChange(name: ab.name());
+          continue;
+        }
+        final ids = missing.peers.map((e) => e['id']).toSet();
+        final errMsg = await addPeersTo(missing.peers, ab.name());
+        if (errMsg == null) {
+          res.added += ids.length;
+        } else {
+          res.errors.add('${translatedName(ab.name())}: $errMsg');
+          // Count what the server really has
+          await _pullForBackup(ab);
+          res.added += ab.peers.where((e) => ids.contains(e.id)).length;
+        }
+      } catch (e) {
+        res.errors.add(e.toString());
+      }
+    }
+    _refreshTab();
+    _callbackPeerUpdate();
+    _saveCache();
+    return res;
   }
 
 // #endregion

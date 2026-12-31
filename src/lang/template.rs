@@ -825,5 +825,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Renew trust", ""),
         ("install-directory-not-empty-tip", ""),
         ("Request approval", ""),
+        ("ab_tag_sep_tip", ""),
+        ("Export backup", ""),
+        ("Restore backup", ""),
+        ("ab-backup-saved-{}-tip", ""),
+        ("ab-backup-failed-tip", ""),
+        ("ab-backup-invalid-tip", ""),
+        ("ab-backup-pull-failed-tip", ""),
+        ("ab-restore-added-{}-tip", ""),
+        ("ab-restore-kept-{}-tip", ""),
+        ("ab-restore-skipped-{}-tip", ""),
     ].iter().cloned().collect();
 }

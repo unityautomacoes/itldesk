@@ -1,9 +1,12 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:dynamic_layouts/dynamic_layouts.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/ab_backup.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
@@ -63,15 +66,33 @@ class _AddressBookState extends State<AddressBook> {
                   retry: null, // remove retry
                   close: () => gFFI.abModel.currentAbPushError.value = ''),
               // Outside the tags panel, so it stays visible when the panel is hidden
-              if (gFFI.abModel.current.canWrite())
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: ElevatedButton.icon(
-                    onPressed: addIdToCurrentAb,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: Text(translate("Add ID")),
-                  ),
-                ).marginOnly(bottom: 8.0),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8.0,
+                  runSpacing: 8.0,
+                  children: [
+                    if (gFFI.abModel.current.canWrite())
+                      ElevatedButton.icon(
+                        onPressed: addIdToCurrentAb,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(translate("Add ID")),
+                      ),
+                    if (isDesktop)
+                      OutlinedButton.icon(
+                        onPressed: _exportAbBackup,
+                        icon: const Icon(Icons.file_download_outlined, size: 18),
+                        label: Text(translate("Export backup")),
+                      ),
+                    if (isDesktop)
+                      OutlinedButton.icon(
+                        onPressed: _restoreAbBackup,
+                        icon: const Icon(Icons.restore, size: 18),
+                        label: Text(translate("Restore backup")),
+                      ),
+                  ],
+                ),
+              ).marginOnly(bottom: 8.0),
               Expanded(
                 child: Obx(() => stateGlobal.isPortrait.isTrue
                     ? _buildAddressBookPortrait()
@@ -467,6 +488,79 @@ class _AddressBookState extends State<AddressBook> {
     );
   }
 
+  void _showBackupResult(String title, String text, {bool error = false}) {
+    msgBox(gFFI.sessionId, 'custom-nocancel-${error ? 'error' : 'success'}',
+        title, text, '', gFFI.dialogManager);
+  }
+
+  void _exportAbBackup() async {
+    const title = 'Export backup';
+    try {
+      gFFI.dialogManager.showLoading(translate('Waiting'), showCancel: false);
+      final books = await gFFI.abModel.collectBackup();
+      gFFI.dialogManager.dismissAll();
+      final now = DateTime.now();
+      final date = now.toIso8601String().substring(0, 10);
+      var path = await FilePicker.platform.saveFile(
+        dialogTitle: '${translate('Save as')}...',
+        fileName: 'UnityDesk-enderecos-$date.json',
+        allowedExtensions: ['json'],
+        type: FileType.custom,
+      );
+      if (path == null) return;
+      // The dialog did not ask about replacing "<path>.json", so never do it here
+      if (!path.toLowerCase().endsWith('.json') &&
+          !await File('$path.json').exists()) {
+        path = '$path.json';
+      }
+      await File(path)
+          .writeAsString(encodeAbBackup(books, createdAt: now), flush: true);
+      final count = books.fold<int>(0, (n, b) => n + b.peers.length);
+      _showBackupResult(
+          title, '${translate('ab-backup-saved-{$count}-tip')}\n$path');
+    } catch (e) {
+      debugPrint('export address book backup: $e');
+      _showBackupResult(title, '${translate('ab-backup-failed-tip')}\n$e',
+          error: true);
+    }
+  }
+
+  void _restoreAbBackup() async {
+    const title = 'Restore backup';
+    try {
+      final picked = await FilePicker.platform
+          .pickFiles(type: FileType.custom, allowedExtensions: ['json']);
+      final path = picked?.files.single.path;
+      if (path == null) return;
+      final List<AbBackupBook> books;
+      try {
+        books = decodeAbBackup(await File(path).readAsString());
+      } catch (e) {
+        debugPrint('invalid address book backup: $e');
+        _showBackupResult(title, translate('ab-backup-invalid-tip'),
+            error: true);
+        return;
+      }
+      gFFI.dialogManager.showLoading(translate('Waiting'), showCancel: false);
+      final res = await gFFI.abModel.restoreBackup(books);
+      _showBackupResult(
+          title,
+          [
+            translate('ab-restore-added-{${res.added}}-tip'),
+            translate('ab-restore-kept-{${res.kept}}-tip'),
+            if (res.skippedBooks.isNotEmpty)
+              translate(
+                  'ab-restore-skipped-{${res.skippedBooks.join(', ')}}-tip'),
+            ...res.errors,
+          ].join('\n'),
+          error: res.errors.isNotEmpty);
+    } catch (e) {
+      debugPrint('restore address book backup: $e');
+      _showBackupResult(title, '${translate('ab-backup-failed-tip')}\n$e',
+          error: true);
+    }
+  }
+
   void addIdToCurrentAb() async {
     if (gFFI.abModel.isCurrentAbFull(true)) {
       return;
@@ -702,7 +796,7 @@ class _AddressBookState extends State<AddressBook> {
         if (field.isEmpty) {
           // pass
         } else {
-          final tags = field.trim().split(RegExp(r"[\s,;\n]+"));
+          final tags = splitTagNames(field);
           field = tags.join(',');
           for (var t in [kUntagged, translate(kUntagged)]) {
             if (tags.contains(t)) {
@@ -723,7 +817,7 @@ class _AddressBookState extends State<AddressBook> {
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(translate("whitelist_sep")),
+            Text(translate("ab_tag_sep_tip")),
             const SizedBox(
               height: 8.0,
             ),

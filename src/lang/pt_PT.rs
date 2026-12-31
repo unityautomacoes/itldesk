@@ -825,5 +825,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Renew trust", "Renovar confiança"),
         ("install-directory-not-empty-tip", "A pasta selecionada não está vazia. A instalação pode eliminar dados existentes. Considere escolher outra pasta."),
         ("Request approval", "Solicitar aprovação"),
+        ("ab_tag_sep_tip", "Separe as tags com vírgula ou ponto. Nomes com espaço ficam na mesma tag."),
+        ("Export backup", "Exportar backup"),
+        ("Restore backup", "Restaurar backup"),
+        ("ab-backup-saved-{}-tip", "Backup salvo com {} endereço(s). As senhas salvas não são incluídas."),
+        ("ab-backup-failed-tip", "Não foi possível concluir o backup."),
+        ("ab-backup-invalid-tip", "Este arquivo não é um backup da lista de endereços."),
+        ("ab-backup-pull-failed-tip", "não foi possível carregar a lista de endereços do servidor."),
+        ("ab-restore-added-{}-tip", "Endereços adicionados: {}"),
+        ("ab-restore-kept-{}-tip", "Já existiam e foram mantidos como estão: {}"),
+        ("ab-restore-skipped-{}-tip", "Listas ignoradas (não encontradas ou só leitura): {}"),
     ].iter().cloned().collect();
 }
