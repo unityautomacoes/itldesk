@@ -574,9 +574,10 @@ class AbModel {
   Future<AbRestoreResult> restoreBackup(List<AbBackupBook> books) async {
     final res = AbRestoreResult();
     for (final book in books) {
-      final ab = addressbooks.values.firstWhereOrNull((e) => book.personal
-          ? e.isPersonal()
-          : !e.isPersonal() && e.name() == book.name);
+      final ab = addressbooks.values.toList().firstWhereOrNull((e) =>
+          book.personal
+              ? e.isPersonal()
+              : !e.isPersonal() && e.name() == book.name);
       if (ab == null || !ab.canWrite()) {
         res.skippedBooks.add(translatedName(book.name));
         continue;
